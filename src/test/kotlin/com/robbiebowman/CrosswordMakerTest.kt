@@ -17,7 +17,7 @@ import kotlin.time.Duration.Companion.seconds
 class CrosswordMakerTest {
 
     companion object {
-        private val dictionary = Dictionary.default
+        private val dictionary = CrosswordDictionary.default
     }
 
     private fun grid(vararg rows: String): Crossword =
@@ -99,7 +99,7 @@ class CrosswordMakerTest {
     fun `adds black squares where words fit`() {
         // The only way to fill a 4x4 with these words is a 3x3 block of them in a corner, the rest black.
         val words = listOf("abc", "def", "ghi", "adg", "beh", "cfi")
-        val maker = CrosswordMaker(Random(1), Dictionary.of(words))
+        val maker = CrosswordMaker(Random(1), CrosswordDictionary.of(words))
         val puzzle = assertNotNull(maker.createCrossword(CrosswordMaker.emptyGrid(4), blockRules = BlockRules(maxBlocks = 7)))
         assertEquals(7, blocks(puzzle))
         assertEquals(words.toSet(), allWords(puzzle).toSet())
@@ -114,7 +114,7 @@ class CrosswordMakerTest {
         // The given black squares already cut the grid in two, so connectivity can't be required, and the
         // open bottom row can only be filled as two 3-letter words either side of another black square.
         val words = listOf("abc", "def", "ghi", "jkl", "mno", "pqr", "adg", "beh", "cfi", "jmp", "knq", "lor")
-        val maker = CrosswordMaker(Random(2), Dictionary.of(words))
+        val maker = CrosswordMaker(Random(2), CrosswordDictionary.of(words))
         val template = grid("...#...", "...#...", ".......")
         assertNull(maker.createCrossword(template, blockRules = BlockRules()), "Should refuse to disconnect the grid")
         val split = grid("...#...", "...#...", "...#...")
@@ -219,11 +219,11 @@ class CrosswordMakerTest {
     @Test
     fun `does not reuse a word`() {
         // Every 2x2 fill from these words repeats one (e.g. ab/ba reads the same across and down).
-        val symmetric = Dictionary.of(listOf("ab", "ba", "aa", "bb"))
+        val symmetric = CrosswordDictionary.of(listOf("ab", "ba", "aa", "bb"))
         assertNull(CrosswordMaker(Random(1), symmetric).createCrossword(grid("..", "..")))
 
         // With one asymmetric option available, that's the fill we must get.
-        val tiny = Dictionary.of(listOf("ab", "ba", "aa", "bb", "cd", "ac", "bd"))
+        val tiny = CrosswordDictionary.of(listOf("ab", "ba", "aa", "bb", "cd", "ac", "bd"))
         val puzzle = assertNotNull(CrosswordMaker(Random(1), tiny).createCrossword(grid("..", "..")))
         assertEquals(4, allWords(puzzle).toSet().size, "Got ${allWords(puzzle)}")
     }
@@ -275,10 +275,10 @@ class CrosswordMakerTest {
     @Test
     fun `dictionary leaves out low scores and blocked words`() {
         assertFalse("ort" in dictionary) // Scores 40.
-        val lenient = Dictionary(40)
+        val lenient = CrosswordDictionary(40)
         assertTrue("ort" in lenient)
         assertFalse("shit" in lenient) // Scores 40, but blocklisted.
         assertTrue("wonky" in dictionary) // Scores below 50, but allowlisted.
-        assertTrue("wonky" in Dictionary(90))
+        assertTrue("wonky" in CrosswordDictionary(90))
     }
 }

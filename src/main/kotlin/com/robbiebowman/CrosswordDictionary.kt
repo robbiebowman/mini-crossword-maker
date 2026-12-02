@@ -9,7 +9,7 @@ package com.robbiebowman
  *
  * Instances are immutable once built, so a single instance can safely be shared between threads.
  */
-class Dictionary internal constructor(scores: Map<String, Int>) {
+class CrosswordDictionary internal constructor(scores: Map<String, Int>) {
 
     /** The bundled word list, keeping words that score at least [minScore] (see [DEFAULT_MIN_SCORE]). */
     constructor(minScore: Int) : this(loadWordList(minScore))
@@ -82,14 +82,14 @@ class Dictionary internal constructor(scores: Map<String, Int>) {
         const val DEFAULT_MIN_SCORE = 50
 
         /** The bundled word list at [DEFAULT_MIN_SCORE], loaded once and shared. */
-        val default: Dictionary by lazy { Dictionary(DEFAULT_MIN_SCORE) }
+        val default: CrosswordDictionary by lazy { CrosswordDictionary(DEFAULT_MIN_SCORE) }
 
         /** Builds a dictionary from an explicit word list, every word scoring [score]. Mostly useful for tests. */
-        fun of(words: Collection<String>, score: Int = DEFAULT_MIN_SCORE): Dictionary =
-            Dictionary(words.associate { it.lowercase() to score })
+        fun of(words: Collection<String>, score: Int = DEFAULT_MIN_SCORE): CrosswordDictionary =
+            CrosswordDictionary(words.associate { it.lowercase() to score })
 
         /** Builds a dictionary from explicit words and scores. */
-        fun of(scores: Map<String, Int>): Dictionary = Dictionary(scores.mapKeys { it.key.lowercase() })
+        fun of(scores: Map<String, Int>): CrosswordDictionary = CrosswordDictionary(scores.mapKeys { it.key.lowercase() })
 
         private fun loadWordList(minScore: Int): Map<String, Int> {
             val blocked = listLines(BLOCKLIST).toSet()
@@ -122,7 +122,7 @@ class Dictionary internal constructor(scores: Map<String, Int>) {
             resourceLines(path).map { it.trim().lowercase() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 
         private fun resourceLines(path: String): List<String> {
-            val resource = Dictionary::class.java.classLoader.getResource(path) ?: error("$path not found on classpath")
+            val resource = CrosswordDictionary::class.java.classLoader.getResource(path) ?: error("$path not found on classpath")
             return resource.readText().lines()
         }
     }
