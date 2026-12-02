@@ -1,0 +1,9 @@
+# Entries always included, whatever their score in xwordlist.dict (or if they're missing from it).
+# One per line, case-insensitive, as "word" (scored 60) or "word;score". The blocklist still wins.
+axing
+baize
+beers
+doth
+icily
+piste
+wonky
