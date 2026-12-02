@@ -1,3 +1,5 @@
+@file:JvmName("CrosswordMakerCli")
+
 package com.robbiebowman
 
 import kotlin.random.Random
@@ -11,7 +13,7 @@ Options:
   --seed N             Random seed, for reproducible output
   --timeout SECS       Give up on a puzzle after this many seconds (default 30)
   --size N             Size of the (square) grid when no layout is given (default 5)
-  --layout GRID        Grid to fill, rows separated by '/': '.' = empty, '#' = black square,
+  --layout GRID        CrosswordGrid to fill, rows separated by '/': '.' = empty, '#' = black square,
                        letters = pre-filled. e.g. --layout "#..../...../...../...../....#"
                        Its black squares are kept as they are unless --add-blocks is given.
   --add-blocks         Let the filler add black squares to --layout (always on without --layout)
@@ -41,7 +43,7 @@ fun main(args: Array<String>) {
     } else {
         null
     }
-    val dictionary = options["min-score"]?.let { Dictionary(it.toInt()) } ?: Dictionary.default
+    val dictionary = options["min-score"]?.let { CrosswordDictionary(it.toInt()) } ?: CrosswordDictionary.default
 
     val maker = CrosswordMaker(rng, dictionary)
     repeat(count) { i ->

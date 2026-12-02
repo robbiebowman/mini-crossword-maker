@@ -42,7 +42,7 @@ data class BlockRules(
  */
 class CrosswordMaker(
     private val rng: Random = Random(Instant.now().epochSecond),
-    private val dictionary: Dictionary = Dictionary.default,
+    private val dictionary: CrosswordDictionary = CrosswordDictionary.default,
 ) {
 
     /**
@@ -65,7 +65,7 @@ class CrosswordMaker(
         blockRules: BlockRules? = if (initialPuzzle == null) BlockRules() else null,
     ): Crossword? {
         val template = initialPuzzle ?: emptyGrid(DEFAULT_SIZE)
-        Grid.parse(template) // Validate before doing anything else.
+        CrosswordGrid.parse(template) // Validate before doing anything else.
         val start = System.nanoTime()
         val deadline = start + timeout.inWholeNanoseconds
         val comparisonDeadline = minOf(deadline, start + COMPARISON_BUDGET.inWholeNanoseconds)
@@ -98,11 +98,11 @@ class CrosswordMaker(
         while (System.nanoTime() < deadline) {
             val budget = RESTART_UNIT.inWholeNanoseconds * luby(attempt++)
             val attemptDeadline = minOf(deadline, System.nanoTime() + budget)
-            val grid = Grid.parse(template)
-            when (Solver(dictionary, grid, rules, random, attemptDeadline).solve()) {
-                Solver.Result.SOLVED -> return grid.toCrossword()
-                Solver.Result.IMPOSSIBLE -> return null
-                Solver.Result.TIMED_OUT -> {}
+            val grid = CrosswordGrid.parse(template)
+            when (CrosswordSolver(dictionary, grid, rules, random, attemptDeadline).solve()) {
+                CrosswordSolver.Result.SOLVED -> return grid.toCrossword()
+                CrosswordSolver.Result.IMPOSSIBLE -> return null
+                CrosswordSolver.Result.TIMED_OUT -> {}
             }
         }
         return null
@@ -116,8 +116,8 @@ class CrosswordMaker(
         val (across, down) = WordIsolator.getWords(puzzle)
         val scores = (across + down).map { if (it.word in dictionary) dictionary.score(it.word) else GIVEN_WORD_SCORE }
         if (scores.isEmpty()) return 0.0
-        val addedBlocks = puzzle.sumOf { row -> row.count { it == Grid.BLOCK } } -
-            template.sumOf { row -> row.count { it == Grid.BLOCK } }
+        val addedBlocks = puzzle.sumOf { row -> row.count { it == CrosswordGrid.BLOCK } } -
+            template.sumOf { row -> row.count { it == CrosswordGrid.BLOCK } }
         return scores.average() + scores.min() - BLOCK_PENALTY * addedBlocks
     }
 
@@ -143,14 +143,14 @@ class CrosswordMaker(
 
         /** An empty grid of the given size, with no black squares. */
         fun emptyGrid(width: Int, height: Int = width): Crossword {
-            require(width > 0 && height > 0) { "Grid must not be empty" }
-            return Array(height) { Array(width) { Grid.EMPTY } }
+            require(width > 0 && height > 0) { "CrosswordGrid must not be empty" }
+            return Array(height) { Array(width) { CrosswordGrid.EMPTY } }
         }
     }
 }
 
 /** A mutable grid of cells stored row-major. */
-internal class Grid(val height: Int, val width: Int, val cells: CharArray) {
+internal class CrosswordGrid(val height: Int, val width: Int, val cells: CharArray) {
 
     /** Every row, then every column, as cell indices. */
     private val lines: List<IntArray> =
@@ -221,7 +221,7 @@ internal class Grid(val height: Int, val width: Int, val cells: CharArray) {
         const val EMPTY = '.'
         const val BLOCK = ' '
 
-        fun parse(puzzle: Crossword): Grid {
+        fun parse(puzzle: Crossword): CrosswordGrid {
             require(puzzle.isNotEmpty() && puzzle[0].isNotEmpty()) { "Puzzle must not be empty" }
             val width = puzzle[0].size
             require(puzzle.all { it.size == width }) { "Puzzle rows must all be the same length" }
@@ -233,7 +233,7 @@ internal class Grid(val height: Int, val width: Int, val cells: CharArray) {
                     else -> throw IllegalArgumentException("Unsupported character '$c' in puzzle")
                 }
             }
-            return Grid(puzzle.size, width, cells)
+            return CrosswordGrid(puzzle.size, width, cells)
         }
     }
 }
@@ -247,9 +247,9 @@ internal class Grid(val height: Int, val width: Int, val cells: CharArray) {
  * after it that leaves the rest of the segment open for another word. That way black squares are placed
  * wherever they let the best words fit, rather than being decided before any words are chosen.
  */
-private class Solver(
-    private val dictionary: Dictionary,
-    private val grid: Grid,
+private class CrosswordSolver(
+    private val dictionary: CrosswordDictionary,
+    private val grid: CrosswordGrid,
     rules: BlockRules?,
     private val random: Random,
     private val deadline: Long,
@@ -325,7 +325,7 @@ private class Solver(
         for (option in orderedOptions(segment)) {
             val changed = place(segment, option) ?: continue
             if (isValid() && search()) return true
-            changed.forEach { grid.cells[it] = Grid.EMPTY }
+            changed.forEach { grid.cells[it] = CrosswordGrid.EMPTY }
         }
 
         if (deadEnds.size < MAX_DEAD_ENDS) deadEnds.add(key)
@@ -339,7 +339,7 @@ private class Solver(
         if (!addBlocks) return listOf(Shape(0, n, Tail.NONE))
         if (n < minLength) {
             // Too short for a word, so it can only become black squares.
-            return if (pattern.all { it == Grid.EMPTY } && fitsBudget(segment, 0, 0, Tail.BLOCKS)) {
+            return if (pattern.all { it == CrosswordGrid.EMPTY } && fitsBudget(segment, 0, 0, Tail.BLOCKS)) {
                 listOf(Shape(0, 0, Tail.BLOCKS))
             } else {
                 emptyList()
@@ -347,15 +347,15 @@ private class Solver(
         }
         val result = ArrayList<Shape>()
         for (before in 0..n - minLength) {
-            if (before > 0 && pattern[before - 1] != Grid.EMPTY) break
+            if (before > 0 && pattern[before - 1] != CrosswordGrid.EMPTY) break
             for (length in minLength..n - before) {
                 val end = before + length
                 if (end == n) {
                     if (fitsBudget(segment, before, length, Tail.NONE)) result.add(Shape(before, length, Tail.NONE))
                     continue
                 }
-                if (pattern[end] != Grid.EMPTY) continue
-                if ((end + 1 until n).all { pattern[it] == Grid.EMPTY } && fitsBudget(segment, before, length, Tail.BLOCKS)) {
+                if (pattern[end] != CrosswordGrid.EMPTY) continue
+                if ((end + 1 until n).all { pattern[it] == CrosswordGrid.EMPTY } && fitsBudget(segment, before, length, Tail.BLOCKS)) {
                     result.add(Shape(before, length, Tail.BLOCKS))
                 }
                 if (n - end - 1 >= minLength && fitsBudget(segment, before, length, Tail.OPEN)) {
@@ -380,8 +380,8 @@ private class Solver(
             if (symmetric) {
                 val partner = grid.partner(cell)
                 when (grid.cells[partner]) {
-                    Grid.EMPTY -> blocks.add(partner)
-                    Grid.BLOCK -> {}
+                    CrosswordGrid.EMPTY -> blocks.add(partner)
+                    CrosswordGrid.BLOCK -> {}
                     else -> return null // Partner already has a letter.
                 }
             }
@@ -410,12 +410,12 @@ private class Solver(
         for (shape in shapes(segment)) {
             val blocks = newBlocks(segment, shape.blocksBefore, shape.wordLength, shape.tail)!!.size
             val blockWeight = BLOCK_WEIGHT.pow(blocks)
-            val prefix = Grid.BLOCK.toString().repeat(shape.blocksBefore)
+            val prefix = CrosswordGrid.BLOCK.toString().repeat(shape.blocksBefore)
             val rest = segment.size - shape.blocksBefore - shape.wordLength
             val suffix = when (shape.tail) {
                 Tail.NONE -> ""
-                Tail.BLOCKS -> Grid.BLOCK.toString().repeat(rest)
-                Tail.OPEN -> Grid.BLOCK + Grid.EMPTY.toString().repeat(rest - 1)
+                Tail.BLOCKS -> CrosswordGrid.BLOCK.toString().repeat(rest)
+                Tail.OPEN -> CrosswordGrid.BLOCK + CrosswordGrid.EMPTY.toString().repeat(rest - 1)
             }
             val words = if (shape.wordLength == 0) listOf("") else dictionary.matching(wordPattern(segment, shape))
             for (word in words) {
@@ -430,7 +430,7 @@ private class Solver(
 
     /** Doubles every 10 points of score, so a 90 is tried about 16 times as eagerly as a 50. */
     private fun wordWeight(word: String): Double =
-        if (word.isEmpty()) 1.0 else 2.0.pow((dictionary.score(word) - Dictionary.DEFAULT_MIN_SCORE) / 10.0)
+        if (word.isEmpty()) 1.0 else 2.0.pow((dictionary.score(word) - CrosswordDictionary.DEFAULT_MIN_SCORE) / 10.0)
 
     /**
      * Writes [option] into [segment] (plus symmetric partner blocks), returning the cells that were changed,
@@ -441,16 +441,16 @@ private class Solver(
         fun set(cell: Int, c: Char): Boolean {
             val current = grid.cells[cell]
             if (current == c) return true
-            if (current != Grid.EMPTY) return false
+            if (current != CrosswordGrid.EMPTY) return false
             grid.cells[cell] = c
             changed.add(cell)
             return true
         }
         for ((i, c) in option.withIndex()) {
-            if (c == Grid.EMPTY) continue
-            val ok = set(segment[i], c) && (!symmetric || c != Grid.BLOCK || set(grid.partner(segment[i]), Grid.BLOCK))
+            if (c == CrosswordGrid.EMPTY) continue
+            val ok = set(segment[i], c) && (!symmetric || c != CrosswordGrid.BLOCK || set(grid.partner(segment[i]), CrosswordGrid.BLOCK))
             if (!ok) {
-                changed.forEach { grid.cells[it] = Grid.EMPTY }
+                changed.forEach { grid.cells[it] = CrosswordGrid.EMPTY }
                 return null
             }
         }
@@ -476,11 +476,11 @@ private class Solver(
     /** Copies black squares to their symmetric partners; false if a partner already has a letter. */
     private fun symmetrizeBlocks(): Boolean {
         for (cell in grid.cells.indices) {
-            if (grid.cells[cell] != Grid.BLOCK) continue
+            if (grid.cells[cell] != CrosswordGrid.BLOCK) continue
             val partner = grid.partner(cell)
             when (grid.cells[partner]) {
-                Grid.EMPTY -> grid.cells[partner] = Grid.BLOCK
-                Grid.BLOCK -> {}
+                CrosswordGrid.EMPTY -> grid.cells[partner] = CrosswordGrid.BLOCK
+                CrosswordGrid.BLOCK -> {}
                 else -> return false
             }
         }
@@ -492,7 +492,7 @@ private class Solver(
     /** Cells that aren't part of any word (boxed in on all sides) just get a random letter. */
     private fun fillUncheckedCells() {
         grid.cells.indices
-            .filter { grid.cells[it] == Grid.EMPTY }
+            .filter { grid.cells[it] == CrosswordGrid.EMPTY }
             .forEach { grid.cells[it] = 'a' + random.nextInt(26) }
     }
 
